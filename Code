@@ -1,0 +1,987 @@
+import React, { useState, useEffect } from 'react';
+import { Trophy, LogOut, MapPin, Plus, Trash2 } from 'lucide-react';
+
+const LineaRojaApp = () => {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [view, setView] = useState('login');
+  const [loginId, setLoginId] = useState('');
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [age, setAge] = useState('');
+  const [players, setPlayers] = useState([]);
+  const [games, setGames] = useState([]);
+  const [usedCards, setUsedCards] = useState([]);
+  const [gamePhase, setGamePhase] = useState('phase1');
+  const [randomSuit, setRandomSuit] = useState('♠');
+  const [showCreateGame, setShowCreateGame] = useState(false);
+
+  const [gameName, setGameName] = useState('');
+  const [gameSuit, setGameSuit] = useState('♠');
+  const [gameValue, setGameValue] = useState('A');
+  const [gameLocation, setGameLocation] = useState('');
+  const [gameRules, setGameRules] = useState('');
+  const [gameWinCondition, setGameWinCondition] = useState('');
+  const [gameMaxPlayers, setGameMaxPlayers] = useState('');
+  const [gameDeadline, setGameDeadline] = useState('');
+  const [selectedPlayers, setSelectedPlayers] = useState([]);
+  const [showPlayerSelector, setShowPlayerSelector] = useState(false);
+
+  const palos = ['♠', '♥', '♦', '♣'];
+  const valoresFase1 = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+
+  useEffect(() => {
+    loadData();
+    setRandomSuit(palos[Math.floor(Math.random() * palos.length)]);
+  }, []);
+
+  const loadData = async () => {
+    try {
+      const playersData = await window.storage.get('lr_players', true);
+      const gamesData = await window.storage.get('lr_games', true);
+      const usedCardsData = await window.storage.get('lr_used_cards', true);
+      const phaseData = await window.storage.get('lr_game_phase', true);
+      
+      if (playersData) setPlayers(JSON.parse(playersData.value));
+      if (gamesData) setGames(JSON.parse(gamesData.value));
+      if (usedCardsData) setUsedCards(JSON.parse(usedCardsData.value));
+      if (phaseData) setGamePhase(phaseData.value);
+    } catch (error) {
+      const jokers = [
+        { id: 'J0K3RR0', email: 'joker.rojo@lr.com', name: 'Joker Rojo', age: 99, role: 'Joker', status: 'active', visa: 0, cards: [], assignedGame: null },
+        { id: 'J0K3RN3', email: 'joker.negro@lr.com', name: 'Joker Negro', age: 99, role: 'Joker', status: 'active', visa: 0, cards: [], assignedGame: null }
+      ];
+      setPlayers(jokers);
+      await window.storage.set('lr_players', JSON.stringify(jokers), true);
+    }
+  };
+
+  const generateUniqueId = () => {
+    return 'LR' + Math.random().toString(36).substr(2, 6).toUpperCase();
+  };
+
+  const handleRegister = async () => {
+    if (!email || !name || !age) {
+      alert('Por favor completa todos los campos');
+      return;
+    }
+
+    const ageNum = parseInt(age);
+    if (ageNum < 13 || ageNum > 17) {
+      alert('La edad debe estar entre 13 y 17 años');
+      return;
+    }
+
+    // Verificar si el correo ya existe
+    if (players.find(p => p.email.toLowerCase() === email.toLowerCase())) {
+      alert('Este correo electrónico ya está registrado');
+      return;
+    }
+
+    const normalPlayers = players.filter(p => p.role !== 'Joker');
+    if (normalPlayers.length >= 500) {
+      alert('Límite de 500 jugadores alcanzado');
+      return;
+    }
+
+    const playerId = generateUniqueId();
+    const currentIntermediaries = players.filter(p => p.role === 'Intermediario').length;
+    
+    let isIntermediary = false;
+    if (currentIntermediaries < 37 && gamePhase === 'phase1') {
+      const ratio = (currentIntermediaries + 1) / (normalPlayers.length + 1);
+      if (ratio <= 37 / 500) {
+        isIntermediary = Math.random() < 0.08;
+      }
+    }
+    
+    const newPlayer = {
+      id: playerId,
+      email,
+      name,
+      age: ageNum,
+      role: isIntermediary ? 'Intermediario' : 'Jugador',
+      status: 'active',
+      visa: 0,
+      cards: [],
+      assignedGame: null
+    };
+
+    const updatedPlayers = [...players, newPlayer];
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+    setCurrentUser(newPlayer);
+    setView('welcome');
+  };
+
+  const handleLogin = async () => {
+    if (!loginId) {
+      alert('Por favor ingresa tu ID');
+      return;
+    }
+
+    try {
+      const playersData = await window.storage.get('lr_players', true);
+      let currentPlayers = players;
+      
+      if (playersData) {
+        currentPlayers = JSON.parse(playersData.value);
+        setPlayers(currentPlayers);
+      }
+      
+      const player = currentPlayers.find(p => p.id === loginId.toUpperCase());
+      
+      if (!player) {
+        alert('ID no encontrado');
+        return;
+      }
+
+      setCurrentUser(player);
+      
+      const normalPlayers = currentPlayers.filter(p => p.role !== 'Joker' && p.status !== 'Eliminado');
+      if (normalPlayers.length === 1 && player.role === 'Jugador') {
+        setView('winner');
+      } else {
+        setView('home');
+      }
+    } catch (error) {
+      const player = players.find(p => p.id === loginId.toUpperCase());
+      
+      if (!player) {
+        alert('ID no encontrado');
+        return;
+      }
+
+      setCurrentUser(player);
+      setView('home');
+    }
+  };
+
+  const logout = () => {
+    setCurrentUser(null);
+    setView('login');
+    setRandomSuit(palos[Math.floor(Math.random() * palos.length)]);
+  };
+
+  const resetGame = async (makeJoker = false) => {
+    if (makeJoker && currentUser) {
+      // Convertir al ganador en Joker Rojo permanente
+      const newJokerRojo = {
+        id: 'J0K3RR0',
+        email: currentUser.email,
+        name: currentUser.name + ' (Joker)',
+        age: currentUser.age,
+        role: 'Joker',
+        status: 'active',
+        visa: 0,
+        cards: [],
+        assignedGame: null
+      };
+
+      const jokerNegro = {
+        id: 'J0K3RN3',
+        email: 'joker.negro@lr.com',
+        name: 'Joker Negro',
+        age: 99,
+        role: 'Joker',
+        status: 'active',
+        visa: 0,
+        cards: [],
+        assignedGame: null
+      };
+
+      await window.storage.set('lr_players', JSON.stringify([newJokerRojo, jokerNegro]), true);
+      await window.storage.set('lr_games', JSON.stringify([]), true);
+      await window.storage.set('lr_used_cards', JSON.stringify([]), true);
+      await window.storage.set('lr_game_phase', 'phase1', true);
+
+      setPlayers([newJokerRojo, jokerNegro]);
+      setGames([]);
+      setUsedCards([]);
+      setGamePhase('phase1');
+      logout();
+    } else {
+      // Reiniciar completamente el sistema
+      const jokers = [
+        { id: 'J0K3RR0', email: 'joker.rojo@lr.com', name: 'Joker Rojo', age: 99, role: 'Joker', status: 'active', visa: 0, cards: [], assignedGame: null },
+        { id: 'J0K3RN3', email: 'joker.negro@lr.com', name: 'Joker Negro', age: 99, role: 'Joker', status: 'active', visa: 0, cards: [], assignedGame: null }
+      ];
+
+      await window.storage.set('lr_players', JSON.stringify(jokers), true);
+      await window.storage.set('lr_games', JSON.stringify([]), true);
+      await window.storage.set('lr_used_cards', JSON.stringify([]), true);
+      await window.storage.set('lr_game_phase', 'phase1', true);
+
+      setPlayers(jokers);
+      setGames([]);
+      setUsedCards([]);
+      setGamePhase('phase1');
+      logout();
+    }
+  };
+
+  const eliminatePlayer = async (playerId) => {
+    const updatedPlayers = players.map(p => 
+      p.id === playerId ? { ...p, status: 'Eliminado' } : p
+    );
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+  };
+
+  const reactivatePlayer = async (playerId) => {
+    const updatedPlayers = players.map(p => 
+      p.id === playerId ? { ...p, status: 'active' } : p
+    );
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+  };
+
+  const changeRole = async (playerId, newRole) => {
+    const updatedPlayers = players.map(p => 
+      p.id === playerId ? { ...p, role: newRole } : p
+    );
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+  };
+
+  const calculateRanking = () => {
+    const activePlayers = players.filter(p => p.role === 'Jugador' && p.status === 'active');
+    return activePlayers.sort((a, b) => (b.cards?.length || 0) - (a.cards?.length || 0));
+  };
+
+  const getCardDifficulty = (card) => {
+    const value = card.replace(/[♠♥♦♣]/g, '');
+    if (['J', 'Q', 'K'].includes(value)) return '🔴 Difícil';
+    if (['A', '2', '3', '4', '5', '6', '7', '8', '9', '10'].includes(value)) return '🟢 Normal';
+    return '⚪ Unknown';
+  };
+
+  const createGame = async () => {
+    if (!gameName || !gameLocation || !gameRules || !gameWinCondition || !gameMaxPlayers || !gameDeadline) {
+      alert('Por favor completa todos los campos');
+      return;
+    }
+
+    if (selectedPlayers.length === 0) {
+      alert('Debes seleccionar al menos un jugador');
+      return;
+    }
+
+    const cardCode = gameValue + gameSuit;
+    
+    if (usedCards.includes(cardCode)) {
+      alert('Esta carta ya ha sido utilizada para crear un juego');
+      return;
+    }
+
+    const newGame = {
+      id: generateUniqueId(),
+      name: gameName,
+      card: cardCode,
+      suit: gameSuit,
+      value: gameValue,
+      location: gameLocation,
+      rules: gameRules,
+      winCondition: gameWinCondition,
+      maxPlayers: parseInt(gameMaxPlayers),
+      deadline: gameDeadline,
+      createdBy: currentUser.id,
+      status: 'active',
+      createdAt: new Date().toISOString()
+    };
+
+    const updatedGames = [...games, newGame];
+    const updatedUsedCards = [...usedCards, cardCode];
+    
+    // Asignar el juego a los jugadores seleccionados
+    const updatedPlayers = players.map(p => 
+      selectedPlayers.includes(p.id) ? { ...p, assignedGame: newGame.id } : p
+    );
+    
+    await window.storage.set('lr_games', JSON.stringify(updatedGames), true);
+    await window.storage.set('lr_used_cards', JSON.stringify(updatedUsedCards), true);
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    
+    setGames(updatedGames);
+    setUsedCards(updatedUsedCards);
+    setPlayers(updatedPlayers);
+    
+    setGameName('');
+    setGameLocation('');
+    setGameRules('');
+    setGameWinCondition('');
+    setGameMaxPlayers('');
+    setGameDeadline('');
+    setSelectedPlayers([]);
+    setShowCreateGame(false);
+    
+    alert('Juego creado y jugadores asignados exitosamente');
+  };
+
+  const togglePlayerSelection = (playerId) => {
+    if (selectedPlayers.includes(playerId)) {
+      setSelectedPlayers(selectedPlayers.filter(id => id !== playerId));
+    } else {
+      setSelectedPlayers([...selectedPlayers, playerId]);
+    }
+  };
+
+  const assignGameToPlayer = async (playerId, gameId) => {
+    const updatedPlayers = players.map(p => 
+      p.id === playerId ? { ...p, assignedGame: gameId } : p
+    );
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+  };
+
+  const markGameCompleted = async (gameId, playerId, completed) => {
+    const game = games.find(g => g.id === gameId);
+    if (!game) return;
+
+    const today = new Date().toLocaleDateString('es-MX', {
+      day: '2-digit',
+      month: '2-digit',
+      year: '2-digit'
+    });
+
+    let updatedPlayers = [...players];
+
+    if (completed) {
+      const visaValue = game.value === 'A' ? 1 : parseInt(game.value) || 0;
+      
+      updatedPlayers = updatedPlayers.map(p => {
+        if (p.id === playerId) {
+          return {
+            ...p,
+            visa: visaValue,
+            cards: [...(p.cards || []), { card: game.card, date: today }],
+            assignedGame: null
+          };
+        }
+        return p;
+      });
+    } else {
+      updatedPlayers = updatedPlayers.map(p => 
+        p.id === playerId ? { ...p, status: 'Eliminado', assignedGame: null } : p
+      );
+    }
+
+    await window.storage.set('lr_players', JSON.stringify(updatedPlayers), true);
+    setPlayers(updatedPlayers);
+    
+    if (currentUser.id === playerId) {
+      setCurrentUser(updatedPlayers.find(p => p.id === playerId));
+    }
+  };
+
+  const deleteGame = async (gameId) => {
+    const game = games.find(g => g.id === gameId);
+    if (!game) return;
+
+    const updatedGames = games.filter(g => g.id !== gameId);
+    const updatedUsedCards = usedCards.filter(c => c !== game.card);
+    
+    await window.storage.set('lr_games', JSON.stringify(updatedGames), true);
+    await window.storage.set('lr_used_cards', JSON.stringify(updatedUsedCards), true);
+    
+    setGames(updatedGames);
+    setUsedCards(updatedUsedCards);
+  };
+
+  if (view === 'login') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-red-950 flex items-center justify-center p-4">
+        <div className="bg-black bg-opacity-80 border-2 border-red-600 rounded-lg p-8 max-w-md w-full">
+          <div className="text-center mb-8">
+            <div className="text-6xl text-red-600 mb-4">{randomSuit}</div>
+            <h1 className="text-4xl font-bold text-red-600 mb-2">LÍNEA ROJA</h1>
+            <p className="text-gray-400 text-sm">Gana los Juegos para conseguir la recompensa</p>
+          </div>
+
+          <div className="space-y-4">
+            <button
+              onClick={() => setView('register')}
+              className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded"
+            >
+              REGISTRARSE
+            </button>
+
+            <div className="border-t border-gray-700 pt-4">
+              <p className="text-gray-400 text-sm mb-3">¿Ya tienes cuenta?</p>
+              <input
+                type="text"
+                placeholder="ID de Usuario (ej: LR3X9K2A)"
+                value={loginId}
+                onChange={(e) => setLoginId(e.target.value.toUpperCase())}
+                className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded mb-3"
+              />
+              <button
+                onClick={handleLogin}
+                className="w-full bg-gray-800 hover:bg-gray-700 text-white font-bold py-3 rounded"
+              >
+                INICIAR SESIÓN
+              </button>
+            </div>
+          </div>
+
+          <div className="mt-6 text-center text-gray-500 text-xs">
+            <p>Jugadores: {players.filter(p => p.role !== 'Joker').length}/500</p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'register') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-red-950 flex items-center justify-center p-4">
+        <div className="bg-black bg-opacity-80 border-2 border-red-600 rounded-lg p-8 max-w-md w-full">
+          <h2 className="text-3xl font-bold text-red-600 mb-6 text-center">REGISTRO</h2>
+          
+          <div className="space-y-4">
+            <input
+              type="email"
+              placeholder="Correo electrónico"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+            />
+            
+            <input
+              type="text"
+              placeholder="Nombre completo"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+            />
+            
+            <input
+              type="number"
+              placeholder="Edad (13-17)"
+              value={age}
+              onChange={(e) => setAge(e.target.value)}
+              className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+            />
+            
+            <button
+              onClick={handleRegister}
+              className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded"
+            >
+              UNIRSE AL JUEGO
+            </button>
+            
+            <button
+              onClick={() => setView('login')}
+              className="w-full bg-gray-800 hover:bg-gray-700 text-white py-2 rounded"
+            >
+              Volver
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'welcome') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-red-950 flex items-center justify-center p-4">
+        <div className="bg-black bg-opacity-90 border-2 border-red-600 rounded-lg p-12 max-w-2xl w-full text-center">
+          <div className="text-8xl text-red-600 mb-6">{randomSuit}</div>
+          <h1 className="text-5xl font-bold text-red-600 mb-4">Bienvenido a Línea Roja</h1>
+          <p className="text-3xl text-white mb-8">Gana los Juegos para conseguir la recompensa</p>
+          
+          <div className="bg-gray-900 border border-red-500 rounded p-6 mb-8">
+            <p className="text-xl text-gray-300 mb-2">Tu ID:</p>
+            <p className="text-4xl font-bold text-red-500">{currentUser?.id}</p>
+            <p className="text-lg text-yellow-500 mt-3">Rol: {currentUser?.role === 'Intermediario' ? 'Jugador' : currentUser?.role}</p>
+            <p className="text-sm text-gray-400 mt-2">Guarda este ID para iniciar sesión</p>
+          </div>
+          
+          <button
+            onClick={() => setView('home')}
+            className="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-8 rounded text-xl"
+          >
+            CONTINUAR
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (view === 'winner') {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-yellow-600 via-red-900 to-black flex items-center justify-center p-4">
+        <div className="bg-black bg-opacity-90 border-4 border-yellow-500 rounded-lg p-12 max-w-2xl w-full text-center">
+          <Trophy className="w-32 h-32 text-yellow-500 mx-auto mb-6" />
+          <h1 className="text-6xl font-bold text-yellow-500 mb-4">¡FELICIDADES!</h1>
+          <p className="text-3xl text-white mb-8">Has completado todos los juegos</p>
+          
+          <div className="space-y-4">
+            <button
+              onClick={() => {
+                resetGame(true);
+              }}
+              className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-4 px-8 rounded text-xl"
+            >
+              🃏 Convertirme en JOKER (ID: J0K3RR0)
+            </button>
+            
+            <button
+              onClick={() => {
+                alert('Por favor envía un correo a: Linearojaproyect@gmail.com para reclamar tu premio de $10,000');
+              }}
+              className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-8 rounded text-xl"
+            >
+              💰 Ganar $10,000
+            </button>
+
+            <button
+              onClick={() => resetGame(false)}
+              className="w-full bg-gray-600 hover:bg-gray-700 text-white font-bold py-3 px-8 rounded text-lg mt-6"
+            >
+              🚪 Salir y Reiniciar Sistema
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const isJoker = currentUser?.role === 'Joker';
+  const isIntermediary = currentUser?.role === 'Intermediario';
+  const ranking = calculateRanking();
+  const myGames = games.filter(g => g.createdBy === currentUser?.id);
+  const assignedGame = games.find(g => g.id === currentUser?.assignedGame);
+  const availableJugadores = players.filter(p => p.role === 'Jugador' && p.status === 'active' && !p.assignedGame && p.visa === 0);
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-red-900 via-black to-red-950 p-4">
+      <div className="max-w-4xl mx-auto">
+        <div className="bg-black bg-opacity-80 border-2 border-red-600 rounded-lg p-6 mb-6">
+          <div className="flex justify-between items-center">
+            <div>
+              <h2 className="text-2xl font-bold text-white">{currentUser?.name}</h2>
+              <p className="text-gray-400">ID: {currentUser?.id}</p>
+              <p className="text-yellow-500">{currentUser?.role === 'Intermediario' ? 'Jugador' : currentUser?.role}</p>
+              {currentUser?.visa > 0 && (
+                <p className="text-green-400 font-bold">✓ VISA: {currentUser.visa}</p>
+              )}
+            </div>
+            <button onClick={logout} className="bg-gray-800 hover:bg-gray-700 text-white p-2 rounded">
+              <LogOut className="w-6 h-6" />
+            </button>
+          </div>
+        </div>
+
+        {isJoker && (
+          <div className="space-y-6">
+            <div className="bg-purple-900 bg-opacity-80 border-2 border-purple-500 rounded-lg p-6 text-center">
+              <h1 className="text-4xl font-bold text-purple-300 mb-2">🃏 Panel JOKER 🃏</h1>
+              <p className="text-gray-300">Control Total del Sistema</p>
+            </div>
+
+            <div className="bg-gray-900 border-2 border-yellow-500 rounded-lg p-6">
+              <h3 className="text-2xl font-bold text-yellow-400 mb-4">TODOS LOS JUGADORES</h3>
+              <p className="text-gray-400 text-sm mb-4">Total: {players.filter(p => p.role !== 'Joker').length} jugadores</p>
+              
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {players.filter(p => p.role !== 'Joker').map(player => (
+                  <div 
+                    key={player.id} 
+                    className={`p-4 rounded-lg border-2 ${
+                      player.status === 'Eliminado' 
+                        ? 'bg-red-900 bg-opacity-50 border-red-600' 
+                        : 'bg-green-900 bg-opacity-50 border-green-600'
+                    }`}
+                  >
+                    <div className="flex justify-between items-start gap-4">
+                      <div className="flex-1">
+                        <p className="text-white font-bold text-lg">{player.name}</p>
+                        <div className="grid grid-cols-2 gap-2 mt-2">
+                          <p className="text-gray-300 text-sm">ID: {player.id}</p>
+                          <p className="text-gray-300 text-sm">Edad: {player.age}</p>
+                          <p className="text-blue-400 text-sm">📧 {player.email}</p>
+                          <p className="text-yellow-400 text-sm">Rol: {player.role}</p>
+                          <p className="text-purple-400 text-sm">Cartas: {player.cards?.length || 0}</p>
+                          <p className="text-green-400 text-sm">Visa: {player.visa}</p>
+                        </div>
+                      </div>
+                      
+                      <div className="flex flex-col gap-2">
+                        <div className={`px-3 py-1 rounded-full font-bold text-sm text-center ${
+                          player.status === 'Eliminado'
+                            ? 'bg-red-600 text-white'
+                            : 'bg-green-600 text-white'
+                        }`}>
+                          {player.status === 'Eliminado' ? '❌' : '✅'}
+                        </div>
+                        
+                        <div className="flex gap-2">
+                          {player.status === 'active' ? (
+                            <button
+                              onClick={() => eliminatePlayer(player.id)}
+                              className="bg-red-600 hover:bg-red-700 text-white text-xs px-3 py-1 rounded"
+                            >
+                              Eliminar
+                            </button>
+                          ) : (
+                            <button
+                              onClick={() => reactivatePlayer(player.id)}
+                              className="bg-green-600 hover:bg-green-700 text-white text-xs px-3 py-1 rounded"
+                            >
+                              Reactivar
+                            </button>
+                          )}
+                        </div>
+                        
+                        <select
+                          value={player.role}
+                          onChange={(e) => changeRole(player.id, e.target.value)}
+                          className="bg-gray-800 text-white text-xs px-2 py-1 rounded border border-gray-600"
+                        >
+                          <option value="Jugador">Jugador</option>
+                          <option value="Intermediario">Intermediario</option>
+                        </select>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!isJoker && (
+          <div className="space-y-6">
+            {currentUser?.status === 'Eliminado' && (
+              <div className="bg-red-900 border-2 border-red-500 rounded-lg p-6 text-center">
+                <div className="text-6xl mb-4">♠</div>
+                <h3 className="text-3xl font-bold text-white">ELIMINADO</h3>
+              </div>
+            )}
+
+            {/* PANEL INTERMEDIARIO */}
+            {isIntermediary && currentUser?.status !== 'Eliminado' && (
+              <div className="space-y-6">
+                <div className="bg-purple-900 bg-opacity-80 border-2 border-purple-500 rounded-lg p-6">
+                  <h2 className="text-3xl font-bold text-purple-300 mb-2 text-center">🎮 Panel de Intermediario 🎮</h2>
+                  <p className="text-gray-300 text-center">Crea y gestiona juegos para los participantes</p>
+                </div>
+
+                {/* Crear Juego */}
+                <div className="bg-gray-900 border-2 border-green-500 rounded-lg p-6">
+                  <div className="flex justify-between items-center mb-4">
+                    <h3 className="text-2xl font-bold text-green-400">CREAR NUEVO JUEGO</h3>
+                    <button
+                      onClick={() => setShowCreateGame(!showCreateGame)}
+                      className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded flex items-center gap-2"
+                    >
+                      <Plus className="w-5 h-5" />
+                      {showCreateGame ? 'Cancelar' : 'Nuevo Juego'}
+                    </button>
+                  </div>
+
+                  {showCreateGame && (
+                    <div className="bg-gray-800 rounded-lg p-6 space-y-4">
+                      <div>
+                        <label className="text-white text-sm font-bold mb-2 block">Nombre del Juego</label>
+                        <input
+                          type="text"
+                          placeholder="ej: Luz Roja, Luz Verde"
+                          value={gameName}
+                          onChange={(e) => setGameName(e.target.value)}
+                          className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-white text-sm font-bold mb-2 block">Palo</label>
+                          <select
+                            value={gameSuit}
+                            onChange={(e) => setGameSuit(e.target.value)}
+                            className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded text-2xl"
+                          >
+                            {palos.map(palo => (
+                              <option key={palo} value={palo}>{palo}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <label className="text-white text-sm font-bold mb-2 block">Dificultad (Carta)</label>
+                          <select
+                            value={gameValue}
+                            onChange={(e) => setGameValue(e.target.value)}
+                            className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                          >
+                            {valoresFase1.map(valor => (
+                              <option key={valor} value={valor}>{valor}</option>
+                            ))}
+                          </select>
+                        </div>
+                      </div>
+
+                      <div>
+                        <label className="text-white text-sm font-bold mb-2 block">Ubicación (Dirección o enlace de Google Maps)</label>
+                        <input
+                          type="text"
+                          placeholder="https://maps.google.com/..."
+                          value={gameLocation}
+                          onChange={(e) => setGameLocation(e.target.value)}
+                          className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-white text-sm font-bold mb-2 block">Reglas del Juego</label>
+                        <textarea
+                          placeholder="Describe las reglas del juego..."
+                          value={gameRules}
+                          onChange={(e) => setGameRules(e.target.value)}
+                          className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded h-24"
+                        />
+                      </div>
+
+                      <div>
+                        <label className="text-white text-sm font-bold mb-2 block">Condición para Ganar</label>
+                        <input
+                          type="text"
+                          placeholder="ej: Llegar al final sin ser eliminado"
+                          value={gameWinCondition}
+                          onChange={(e) => setGameWinCondition(e.target.value)}
+                          className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                        />
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <label className="text-white text-sm font-bold mb-2 block">Jugadores Máximos</label>
+                          <input
+                            type="number"
+                            placeholder="20"
+                            value={gameMaxPlayers}
+                            onChange={(e) => setGameMaxPlayers(e.target.value)}
+                            className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                          />
+                        </div>
+                        <div>
+                          <label className="text-white text-sm font-bold mb-2 block">Tiempo Límite</label>
+                          <input
+                            type="datetime-local"
+                            value={gameDeadline}
+                            onChange={(e) => setGameDeadline(e.target.value)}
+                            className="w-full bg-gray-900 border border-gray-700 text-white p-3 rounded"
+                          />
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={createGame}
+                        className="w-full bg-green-600 hover:bg-green-700 text-white font-bold py-3 rounded"
+                      >
+                        CREAR JUEGO
+                      </button>
+
+                      {/* Selector de Jugadores */}
+                      <div className="mt-4">
+                        <button
+                          onClick={() => setShowPlayerSelector(!showPlayerSelector)}
+                          className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 rounded mb-2"
+                        >
+                          {showPlayerSelector ? 'Ocultar' : 'Seleccionar'} Jugadores ({selectedPlayers.length})
+                        </button>
+
+                        {showPlayerSelector && (
+                          <div className="bg-gray-900 rounded-lg p-4 max-h-64 overflow-y-auto">
+                            <p className="text-white text-sm mb-3 font-bold">Selecciona jugadores para este juego:</p>
+                            {availableJugadores.length > 0 ? (
+                              availableJugadores.map(player => (
+                                <div key={player.id} className="flex items-center gap-2 mb-2">
+                                  <input
+                                    type="checkbox"
+                                    checked={selectedPlayers.includes(player.id)}
+                                    onChange={() => togglePlayerSelection(player.id)}
+                                    className="w-4 h-4"
+                                  />
+                                  <label className="text-white text-sm">
+                                    {player.name} ({player.id})
+                                  </label>
+                                </div>
+                              ))
+                            ) : (
+                              <p className="text-gray-400 text-sm">No hay jugadores disponibles sin juego asignado</p>
+                            )}
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Mis Juegos Creados */}
+                <div className="bg-gray-900 border-2 border-blue-500 rounded-lg p-6">
+                  <h3 className="text-2xl font-bold text-blue-400 mb-4">MIS JUEGOS CREADOS</h3>
+                  {myGames.length > 0 ? (
+                    <div className="space-y-3">
+                      {myGames.map(game => (
+                        <div key={game.id} className="bg-gray-800 border border-gray-700 rounded-lg p-4">
+                          <div className="flex justify-between items-start">
+                            <div className="flex-1">
+                              <p className="text-white font-bold text-lg">{game.name}</p>
+                              <p className="text-yellow-400 text-3xl my-2">{game.card}</p>
+                              <p className="text-gray-400 text-sm mb-1">📍 {game.location}</p>
+                              <p className="text-gray-400 text-sm mb-1">👥 Máx: {game.maxPlayers} jugadores</p>
+                              <p className="text-gray-400 text-sm mb-1">📋 Reglas: {game.rules}</p>
+                              <p className="text-gray-400 text-sm mb-1">🏆 Ganar: {game.winCondition}</p>
+                              <p className="text-gray-400 text-sm">⏰ Límite: {new Date(game.deadline).toLocaleString('es-MX')}</p>
+                            </div>
+                            <button
+                              onClick={() => deleteGame(game.id)}
+                              className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded"
+                            >
+                              <Trash2 className="w-5 h-5" />
+                            </button>
+                          </div>
+                          
+                          <div className="mt-4 border-t border-gray-700 pt-3">
+                            <p className="text-gray-300 font-bold mb-2">Participantes Asignados:</p>
+                            {players.filter(p => p.assignedGame === game.id).length === 0 ? (
+                              <p className="text-gray-500 text-sm">Sin participantes asignados aún</p>
+                            ) : (
+                              <div className="space-y-2">
+                                {players.filter(p => p.assignedGame === game.id).map(p => (
+                                  <div key={p.id} className="flex justify-between items-center bg-gray-700 p-3 rounded">
+                                    <div>
+                                      <p className="text-white font-bold">{p.name}</p>
+                                      <p className="text-gray-400 text-sm">{p.id} - {p.email}</p>
+                                    </div>
+                                    <div className="flex gap-2">
+                                      <button
+                                        onClick={() => markGameCompleted(game.id, p.id, true)}
+                                        className="bg-green-600 hover:bg-green-700 text-white px-3 py-2 rounded text-sm"
+                                      >
+                                        ✓ Completó
+                                      </button>
+                                      <button
+                                        onClick={() => markGameCompleted(game.id, p.id, false)}
+                                        className="bg-red-600 hover:bg-red-700 text-white px-3 py-2 rounded text-sm"
+                                      >
+                                        ✗ No asistió
+                                      </button>
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-gray-400 text-center py-4">No has creado ningún juego aún</p>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {/* PANEL JUGADOR NORMAL */}
+            {!isIntermediary && currentUser?.status !== 'Eliminado' && (
+              <div className="space-y-6">
+                {assignedGame && (
+                  <div className="bg-gradient-to-r from-blue-900 to-purple-900 border-2 border-blue-500 rounded-lg p-6">
+                    <h3 className="text-2xl font-bold text-blue-300 mb-4 text-center">🎯 MI JUEGO</h3>
+                    <div className="bg-black bg-opacity-50 rounded-lg p-6 text-center">
+                      <p className="text-white font-bold text-3xl mb-6">{assignedGame.name}</p>
+                      
+                      <a
+                        href={assignedGame.location.startsWith('http') ? assignedGame.location : `https://www.google.com/maps/search/${encodeURIComponent(assignedGame.location)}`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-4 px-8 rounded-lg flex items-center justify-center gap-2 text-xl"
+                      >
+                        <MapPin className="w-6 h-6" />
+                        VER UBICACIÓN
+                      </a>
+                    </div>
+                  </div>
+                )}
+
+                {!assignedGame && currentUser?.visa === 0 && (
+                  <div className="bg-gray-900 border-2 border-gray-600 rounded-lg p-6 text-center">
+                    <p className="text-gray-400 text-lg">Esperando asignación de juego...</p>
+                  </div>
+                )}
+              </div>
+            )}
+
+            <div className="bg-gradient-to-r from-yellow-900 to-orange-900 border-2 border-yellow-500 rounded-lg p-6">
+              <h3 className="text-2xl font-bold text-yellow-400 mb-4 flex items-center gap-2">
+                <Trophy className="w-6 h-6" /> RANKING DE JUGADORES
+              </h3>
+              <div className="space-y-2 max-h-96 overflow-y-auto">
+                {ranking.length > 0 ? (
+                  ranking.map((player, index) => (
+                    <div 
+                      key={player.id}
+                      className={`p-4 rounded-lg border-2 ${
+                        player.id === currentUser?.id 
+                          ? 'bg-blue-900 bg-opacity-70 border-blue-400' 
+                          : 'bg-gray-900 bg-opacity-50 border-gray-700'
+                      }`}
+                    >
+                      <div className="flex justify-between items-center">
+                        <div className="flex items-center gap-3">
+                          <div className={`text-2xl font-bold ${
+                            index === 0 ? 'text-yellow-400' :
+                            index === 1 ? 'text-gray-400' :
+                            index === 2 ? 'text-orange-600' :
+                            'text-gray-500'
+                          }`}>
+                            #{index + 1}
+                          </div>
+                          <div>
+                            <p className="text-white font-bold">{player.name}</p>
+                            <p className="text-gray-400 text-sm">ID: {player.id}</p>
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <p className="text-yellow-400 font-bold text-lg">{player.cards?.length || 0} Cartas</p>
+                          {player.cards && player.cards.length > 0 && (
+                            <div className="text-xs mt-1 space-y-1">
+                              {player.cards.map((card, idx) => (
+                                <div key={idx} className="text-gray-300">
+                                  {card.card} {getCardDifficulty(card.card)}
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  ))
+                ) : (
+                  <p className="text-gray-400 text-center py-4">No hay jugadores activos en el ranking</p>
+                )}
+              </div>
+            </div>
+
+            {currentUser?.cards?.length > 0 && (
+              <div className="bg-gray-900 border-2 border-purple-500 rounded-lg p-6">
+                <h3 className="text-2xl font-bold text-purple-400 mb-4">CARTAS GANADAS</h3>
+                <div className="grid grid-cols-2 gap-3">
+                  {currentUser.cards.map((card, idx) => (
+                    <div key={idx} className="bg-black border border-gray-700 rounded p-4">
+                      <p className="text-4xl text-center text-white">{card.card}</p>
+                      <p className="text-white text-xs text-center mt-2">{card.date}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};
+
+export default LineaRojaApp;
